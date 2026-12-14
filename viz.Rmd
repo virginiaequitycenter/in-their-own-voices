@@ -1,6 +1,8 @@
 ---
 title: "Exploring Chronic Absenteeism"
-output: html_document
+output:
+  html_document:
+    self_contained: true
 ---
 
 ```{r setup, include=FALSE}
