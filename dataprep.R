@@ -1,0 +1,103 @@
+# Pull data from VDOE on school and division-level chronic absenteeism
+# Sam Toet
+# Last Updated 12/7/2026
+
+# Setup ----
+library(here)
+library(httr)
+library(janitor)
+library(readxl)
+library(tidyverse)
+
+# Data pulled from https://www.doe.virginia.gov/data-policy-funding/data-reports/data-collection/special-education
+
+# Create vector of urls:
+urls <- c(
+  "https://www.doe.virginia.gov/home/showpublisheddocument/85494/639269632460630000", # 2025-2026 - school
+  "https://www.doe.virginia.gov/home/showpublisheddocument/85486/639269630354670000", # 2025-2026 - division
+  "https://www.doe.virginia.gov/home/showpublisheddocument/85490/639269631391570000"  # 2025-2026 - state
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/65179/638918113454530000", # 2024-2025
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/57624/638629400729970000", # 2023-2024
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/49151/638302838303870000", # 2022-2023
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20188/638043603951630000", # 2021-2022
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20186/638043603940530000", # 2020-2021
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20184/638043603927870000", # 2019-2020
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20182/638043603917100000", # 2018-2019
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20180/638043603903670000", # 2017-2018
+  # "https://www.doe.virginia.gov/home/showpublisheddocument/20178/638043603892400000") # 2016-2017
+   )
+
+# Create vector of destination file names:
+dest <- paste0("data/raw_", c("school", "div", "state"), ".xlsx")
+
+if (!dir.exists(here("data/"))) {
+  dir.create(here("data/"))
+}
+
+# Download ----
+# Use headers to masquerade as a browser by manually supplying your user-agent,
+# otherwise you'll get a Error 403: Forbidden. You'll need to do this every time you
+# update one of your browsers. 
+
+# To get your user agent: 
+# 1. Open url above (in Chrome): https://www.doe.virginia.gov/data-policy-funding/data-reports/data-collection/special-education
+# 2. Right click anywhere on the page and select INSPECT
+# 3. Navigate to NETWORK tab 
+# 4. Resubmit the api request by selecting one of the school download links as an example 
+# 5. Click on the request (it will start with image.aspx?...)
+# 6. Scroll down to REQUEST HEADERS
+# 7. Copy the text after USER-AGENT and paste it into field below
+
+headers = c(
+  'user-agent' = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'
+)
+
+custom_dl_func = function(file, dest) {
+  res <- GET(url = file, add_headers(.headers = headers))
+  bin <- content(res, "raw")
+  writeBin(bin, dest)
+}
+
+walk2(urls, dest, custom_dl_func)
+
+# Read ----
+files <- list.files("data", pattern = ".xlsx", full.names = TRUE)
+raw <- map_dfr(files, ~read_excel(.x, col_types = "text")) 
+
+sc_localities <- c("Danville",
+                   "Hampton",
+                   "Hopewell",
+                   "Lynchburg",
+                   "Newport News",
+                   "Norfolk", 
+                   "Petersburg", 
+                   "Portsmouth",
+                   "Richmond",
+                   "Roanoke")
+
+sc_data <- raw %>%
+  clean_names() %>%
+  filter(grepl(paste(sc_localities, collapse = "|"), div_name),
+         !grepl("County", div_name)) %>%
+  mutate(across(number_of_chronically_absent_students:percent_chronically_absent, ~ as.numeric(.x)))
+
+write_csv(sc_data, "sc_data.csv")
+
+state <- raw %>%
+  clean_names() %>%
+  filter(is.na(div_name)) %>%
+  mutate(across(number_of_chronically_absent_students:percent_chronically_absent, ~ as.numeric(.x)))
+
+write_csv(state, "state.csv")
+
+# Enrollment ----
+
+# Fall Membership by Division - not used 
+
+enroll_div <- read_csv("data/fall_membership_statistics_div.csv") %>%
+  clean_names() %>%
+  filter(grepl(paste(sc_localities, collapse = "|"), division_name),
+         !grepl("County", division_name)) %>%
+  rename(div_name = division_name)
+
+write_csv(enroll_div, "enroll_div.csv")

@@ -1,0 +1,351 @@
+---
+title: "Exploring Chronic Absenteeism"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE)
+
+library(tidyverse)
+
+dat <- read_csv("sc_data.csv")
+state <- read_csv("state.csv")
+```
+
+## 1 - Chronic Absenteeism by Division for All Students 
+
+```{r all}
+state_avg_all <- state %>%
+  filter(grade == "All Students",
+         subgroup == "All Students")
+
+all <- dat %>% 
+  filter(grade == "All Students") 
+
+all %>%
+  filter(subgroup == "All Students",
+         is.na(sch_name)) %>%
+  mutate(div_name = fct_reorder(div_name, percent_chronically_absent)) %>%
+  ggplot(aes(x = percent_chronically_absent, y = div_name)) +
+  geom_col(fill = "#2C5F8A", width = 0.7) +
+  geom_vline(data = state_avg_all, 
+             aes(xintercept = percent_chronically_absent),
+             linetype = "dashed", linewidth = 1, color = "#C76E00") +
+  geom_text(aes(label = paste0(round(percent_chronically_absent), "%")),
+            hjust = 1.2, size = 4, color = "white", fontface = "bold") +
+  annotate("text", x = 18, y = "Hampton City", label = "State Average: 13%", 
+           color = "#C76E00", fontface = "bold") +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(title = "Chronic Absenteeism by Division, 2025-2026",
+       subtitle = "Percent of students chronically absent",
+       x = NULL, y = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot")
+```
+
+## 2 - Chronic Absenteeism by Division & Economic Disadvantage
+
+```{r disadv, eval=FALSE}
+disadv <- dat %>%
+  filter(grade == "All Students",
+         subgroup == "Economically Disadvantaged",
+         is.na(sch_name)) %>%
+  rename(n_disadv_ca = number_of_chronically_absent_students) %>%
+  select(-subgroup, -grade, -percent_chronically_absent, -sch_name, -sch_num)
+
+total_ca <- dat %>%
+  filter(grade == "All Students",
+         subgroup == "All Students",
+         is.na(sch_name)) %>%
+  rename(total_ca = number_of_chronically_absent_students) %>%
+  select(div_name, total_ca, percent_chronically_absent)
+
+state_avg_disadv <- state %>%
+  filter(grade == "All Students",
+         subgroup == "Economically Disadvantaged")
+  
+disadv <- disadv %>%
+  left_join(total_ca) %>%
+  mutate(ed_share    = n_disadv_ca / total_ca,
+         other_share = 1 - ed_share,
+         div_name    = fct_reorder(div_name, ed_share))
+
+state_share <- state %>%
+  filter(grade == "All Students",
+         subgroup %in% c("All Students", "Economically Disadvantaged")) %>%
+  mutate(n = as.numeric(number_of_chronically_absent_students)) %>%
+  summarise(share = n[subgroup == "Economically Disadvantaged"] /
+                    n[subgroup == "All Students"]) %>%
+  pull(share)
+
+plt_dat <- disadv %>%
+  select(div_name, ed_share, other_share) %>%
+  pivot_longer(c(ed_share, other_share), names_to = "group", values_to = "share") %>%
+  mutate(group = factor(group,
+                        levels = c("other_share", "ed_share"),  
+                        labels = c("Not economically disadvantaged",
+                                   "Economically disadvantaged")))
+
+ggplot(plt_dat, aes(x = share, y = div_name, fill = group)) +
+  geom_col(width = 0.7) +
+  #geom_vline(xintercept = state_share, linetype = "dashed", linewidth = 0.8, color = "grey20") +
+  geom_text(data = filter(plt_dat, group == "Economically disadvantaged"),
+            aes(label = scales::percent(share, accuracy = 1)),
+            position = position_stack(vjust = 0.5),
+            color = "white", fontface = "bold") +
+  scale_fill_manual(values = c("Not economically disadvantaged" = "#A9C4DB",
+                               "Economically disadvantaged"     = "#2C5F8A")) +
+  scale_x_continuous(labels = scales::label_percent(),
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Proportion of Chronically Absent Students that are Economically Disadvantaged",
+       subtitle = "2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+```
+
+```{r disadv2}
+
+disadv_plt <- dat %>%
+  filter(is.na(sch_name),
+         grade == "All Students",
+         subgroup %in% c("All Students", "Economically Disadvantaged")) %>%
+  group_by(div_name) %>%
+  mutate(total_ca = number_of_chronically_absent_students[subgroup == "All Students"]) %>%
+  ungroup() %>%
+  filter(subgroup != "All Students") %>%
+  rename(disadv_ca = number_of_chronically_absent_students) %>%
+  select(div_name, total_ca, disadv_ca) %>%
+  mutate(nondisadv_ca = total_ca - disadv_ca) %>%
+  pivot_longer(c(disadv_ca, nondisadv_ca), names_to = "group", values_to = "count") %>%
+  mutate(group = factor(group,
+                        levels = c("disadv_ca", "nondisadv_ca"),  
+                        labels = c("Economically Disadvantaged", "Not Economically Disadvantaged")),
+         div_name = fct_reorder(div_name, total_ca),
+         pct = count / total_ca)
+
+totals <- disadv_plt %>% distinct(div_name, total_ca)
+
+disadv_plt %>%
+  ggplot(aes(x = count, y = div_name, fill = group)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(data = disadv_plt %>% filter(group == "Economically Disadvantaged"),
+            aes(label = scales::percent(pct, accuracy = 1)),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            color = "white", fontface = "bold") +
+  # geom_text(aes(label = scales::comma(count)),
+  #           position = position_stack(vjust = 0.5, reverse = TRUE),
+  #           color = "white", fontface = "bold") +
+  # geom_text(data = totals, inherit.aes = FALSE,
+  #           aes(x = total_ca, y = div_name, label = scales::comma(total_ca)),
+  #           hjust = -0.15) +
+  scale_fill_manual(values = c("Not Economically Disadvantaged" = "#A9C4DB",
+                               "Economically Disadvantaged"     = "#2C5F8A")) +
+  scale_x_continuous(labels = scales::comma,
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Most chronically absent students are economically disadvantaged",
+       subtitle = "Number of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.major.x = element_line(color = "grey85", linewidth = 0.4),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+```
+
+## 3 - Chronic Absenteeism by Division & Grade Levels 
+
+```{r grade, eval=FALSE}
+levels <- dat %>%
+  filter(is.na(sch_name),
+         subgroup == "All Students") %>%
+  mutate(sch_level = case_when(
+    grade %in% c("KG", "1", "2", "3", "4", "5") ~ "Elementary (K-5)",
+    grade %in% c("6", "7", "8") ~ "Middle (6-8)",
+    grade %in% c("9", "10", "11", "12") ~ "High (9-12)",
+    grade == "All Students" ~ "All Students")) %>%
+  group_by(div_name, sch_level) %>%
+  summarise(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  group_by(div_name) %>%
+  mutate(total_ca = n_ca[sch_level == "All Students"]) %>%
+  ungroup() %>%
+  filter(sch_level != "All Students") %>%
+  mutate(level_share = n_ca / total_ca,
+         sch_level = factor(sch_level, levels = c("Elementary (K-5)", "Middle (6-8)", "High (9-12)")))
+
+ggplot(levels, aes(x = level_share, y = div_name, fill = sch_level)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = scales::percent(level_share, accuracy = 1)),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            color = "white", fontface = "bold") +
+  scale_fill_manual(values = c("Elementary (K-5)" = "#A9C4DB",
+                               "Middle (6-8)" = "#2C5F8A",
+                               "High (9-12)" = "darkgreen")) +
+  scale_x_continuous(labels = scales::label_percent(),
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Chronic Absenteeism by Grade Level",
+       subtitle = "Share of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+```
+
+```{r grade2}
+
+grade_plt <- dat %>%
+  filter(is.na(sch_name),
+         subgroup == "All Students") %>%
+  mutate(sch_level = case_when(
+    grade %in% c("KG", "1", "2", "3", "4", "5") ~ "Elementary (K-5)",
+    grade %in% c("6", "7", "8") ~ "Middle (6-8)",
+    grade %in% c("9", "10", "11", "12") ~ "High (9-12)",
+    grade == "All Students" ~ "All Students")) %>%
+  group_by(div_name, sch_level) %>%
+  summarise(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  group_by(div_name) %>%
+  mutate(total_ca = n_ca[sch_level == "All Students"]) %>%
+  ungroup() %>%
+  filter(sch_level != "All Students") %>%
+  mutate(sch_level = factor(sch_level, 
+                            levels = c("Elementary (K-5)", "Middle (6-8)", "High (9-12)")),
+         pct = n_ca / total_ca,
+         div_name = fct_reorder(div_name, total_ca))
+
+grade_plt %>%
+  ggplot(aes(x = n_ca, y = div_name, fill = sch_level)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  # geom_text(aes(label = scales::percent(pct, accuracy = 1)),
+  #           position = position_stack(vjust = 0.5, reverse = TRUE),
+  #           color = "white", fontface = "bold") +
+  scale_fill_brewer(palette = "Dark2") +
+  scale_x_continuous(labels = scales::comma,
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Chronic absenteeism occurs across all grade levels",
+       subtitle = "Number of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.major.x = element_line(color = "grey85", linewidth = 0.4),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+  
+
+```
+
+
+## 4 - Chronic Absenteeism by Division & Race 
+
+ Notes: 
+ 
+ - suppression values make these results not precise 
+ - this is mostly a representation of population proportions, not so much who is disproportionately impacted
+
+```{r race, eval=FALSE}
+
+race <- dat %>%
+  filter(is.na(sch_name),
+         grade == "All Students",
+         subgroup %in% c("American Indian", "Asian", "Black", "Hispanic", "Native Hawaiian",
+                         "White", "Multiple Races", "All Students")) %>%
+  group_by(div_name, subgroup) %>%
+  summarise(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  group_by(div_name) %>%
+  mutate(total_ca = n_ca[subgroup == "All Students"]) %>%
+  ungroup() %>%
+  filter(subgroup != "All Students") %>%
+  mutate(level_share = n_ca / total_ca,
+         race_level = factor(subgroup, levels = c("American Indian", "Asian", "Black", "Hispanic", "Native Hawaiian",
+                         "White", "Multiple Races")))
+
+ggplot(race, aes(x = level_share, y = div_name, fill = race_level)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(data = race %>% filter(level_share >0),
+            aes(label = scales::percent(level_share, accuracy = 1)),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            color = "white", fontface = "bold") +
+  # scale_fill_manual(values = c("Elementary (K-5)" = "#A9C4DB",
+  #                              "Middle (6-8)" = "#2C5F8A",
+  #                              "High (9-12)" = "darkgreen")) +
+  scale_x_continuous(labels = scales::label_percent(),
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Chronic Absenteeism by Race",
+       subtitle = "Share of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+  
+
+```
+
+```{r race2}
+race_plt <- dat %>%
+  filter(is.na(sch_name),
+         grade == "All Students",
+         subgroup %in% c("American Indian", "Asian", "Black", "Hispanic", "Native Hawaiian",
+                         "White", "Multiple Races", "All Students")) %>%
+  group_by(div_name, subgroup) %>%
+  summarise(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  group_by(div_name) %>%
+  mutate(total_ca = n_ca[subgroup == "All Students"]) %>%
+  ungroup() %>%
+  filter(subgroup != "All Students") %>%
+  mutate(subgroup = factor(subgroup, 
+                             levels = c("American Indian", "Asian", "Black", "Hispanic", 
+                                        "Native Hawaiian", "White", "Multiple Races")),
+         div_name = fct_reorder(div_name, total_ca))
+
+race_plt %>%
+  ggplot(aes(x = n_ca, y = div_name, fill = subgroup)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  # geom_text(aes(label = scales::percent(pct, accuracy = 1)),
+  #           position = position_stack(vjust = 0.5, reverse = TRUE),
+  #           color = "white", fontface = "bold") +
+  scale_fill_brewer(palette = "Dark2") +
+  scale_x_continuous(labels = scales::comma,
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Who experiences chronic absenteeism?",
+       subtitle = "Number of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.major.x = element_line(color = "grey85", linewidth = 0.4),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+
+
+```
+
+## 5 - Climate 
