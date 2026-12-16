@@ -30,7 +30,7 @@ sc_localities <- c("Danville City",
 enroll_sch <- read_csv("enroll_sch.csv")
 ```
 
-## 1 - Chronic Absenteeism by Division for All Students
+## 1 - Chronic Absenteeism by Division
 
 ```{r all}
 state_avg_all <- state %>%
@@ -352,7 +352,7 @@ high_plt <- high %>%
   left_join(enroll_sch, by = c("sch_name" = "school_name", "div_name" = "division_name")) %>%
   mutate(pct_ca = (n_ca / total_count) * 100) %>%
   add_count(sch_name, name = "n_same_name") %>%
-  slice_max(pct_ca, n = 26, with_ties = FALSE) %>%
+  slice_max(pct_ca, n = 20, with_ties = FALSE) %>%
   mutate(sch_label = if_else(n_same_name > 1,
                              paste0(sch_name, " (", div_name, ")"),
                              sch_name),
@@ -365,10 +365,10 @@ high_plt %>%
             hjust = 1.2, size = 3.5, color = "white", fontface = "bold") +
   geom_vline(aes(xintercept = 17.4),
              linetype = "dashed", linewidth = 1, color = "#C76E00") +
-  annotate("text", x = 25, y = 0, label = paste0("State high school average: 17%"),
+  annotate("text", x = 36, y = 0, label = paste0("State high school average: 17%"),
            color = "#C76E00", fontface = "bold", size = 3.5, vjust = 1) +
   scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
-  scale_y_discrete(expand = expansion(add = c(1.5, 0.6))) +
+  scale_y_discrete(expand = expansion(add = c(2, 0.6))) +
   scale_fill_identity() +
   labs(title = "Chronic Absenteeism Top 20 High Schools, 2025-2026",
        subtitle = "Percent of students chronically absent, safer communities regions highlighted",
@@ -380,7 +380,6 @@ high_plt %>%
         axis.text.y = element_text(size = 11),
         plot.title = element_text(face = "bold"),
         plot.title.position = "plot")
-
 ```
 
 ### 3.b - Middle Schools in VA
@@ -443,7 +442,6 @@ mid_plt %>%
         plot.title.position = "plot")
 
 ```
-
 
 ## 4 - Chronic Absenteeism by Division & Race
 
@@ -531,9 +529,30 @@ race_plt %>%
         plot.title = element_text(face = "bold"),
         plot.title.position = "plot",
         legend.position = "bottom")
+```
 
+## 5 - Explore Safer Communities Proportionality
 
+```{r}
+
+n_schools_total <- enroll_sch %>%
+  add_count(school_name, name = "n_same_name") %>%
+  mutate(sch_label = if_else(n_same_name > 1,
+                             paste0(school_name, " (", division_name, ")"),
+                             school_name),
+         sc = if_else(division_name %in% sc_localities, "yes", "no"))
+
+total_enrolled <- read_csv("enroll_state.csv") %>%
+  janitor::clean_names() %>%
+  pull(total_count)
+
+sc_schools <- n_schools_total %>%
+  filter(division_name %in% sc_localities) 
+
+sc_enrolled <- sc_schools %>%
+  summarise(sc_enrolled = sum(total_count)) %>%
+  pull()
 
 ```
 
-## 5 - Climate
+In the 2025-2026 school year, according to VDOE, there were `r scales::comma(total_enrolled)` students enrolled across `r scales::comma(nrow(n_schools_total))` public K-12 schools. Of these schools, `r nrow(sc_schools)` or `r round((nrow(sc_schools)/ nrow(n_schools_total) * 100))`% of all schools are located in Danville City, Hampton City, Hopewell City, Lynchburg City, Newport News City, Norfolk City, Petersburg City, Portsmouth City, Richmond City or Roanoke City. This means that approximately `r scales::comma(sc_enrolled)` or `r round((sc_enrolled / total_enrolled)*100)`% of Virginia's public school youth live in these areas. 
