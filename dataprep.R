@@ -64,6 +64,13 @@ walk2(urls, dest, custom_dl_func)
 files <- list.files("data", pattern = ".xlsx", full.names = TRUE)
 raw <- map_dfr(files, ~read_excel(.x, col_types = "text")) 
 
+all_students <- raw %>%
+  clean_names() %>%
+  mutate(across(number_of_chronically_absent_students:percent_chronically_absent, ~ as.numeric(.x)))
+
+write_csv(all_students, "all_students.csv")
+
+# SC Localitities
 sc_localities <- c("Danville",
                    "Hampton",
                    "Hopewell",
@@ -92,7 +99,7 @@ write_csv(state, "state.csv")
 
 # Enrollment ----
 
-# Fall Membership by Division - not used 
+# Fall Membership by Division 
 
 enroll_div <- read_csv("data/fall_membership_statistics_div.csv") %>%
   clean_names() %>%
@@ -101,3 +108,11 @@ enroll_div <- read_csv("data/fall_membership_statistics_div.csv") %>%
   rename(div_name = division_name)
 
 write_csv(enroll_div, "enroll_div.csv")
+
+# Fall Membership by School
+
+enroll_sch <- read_csv("data/fall_membership_statistics_sch.csv") %>%
+  clean_names()
+
+write_csv(enroll_sch, "enroll_sch.csv")
+

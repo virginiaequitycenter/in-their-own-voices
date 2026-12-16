@@ -3,6 +3,8 @@ title: "Exploring Chronic Absenteeism"
 output:
   html_document:
     self_contained: true
+    toc: true
+    toc_float: true
 ---
 
 ```{r setup, include=FALSE}
@@ -12,9 +14,23 @@ library(tidyverse)
 
 dat <- read_csv("sc_data.csv")
 state <- read_csv("state.csv")
+abs <- read_csv("all_students.csv")
+
+sc_localities <- c("Danville City",
+                   "Hampton City",
+                   "Hopewell City",
+                   "Lynchburg City",
+                   "Newport News City",
+                   "Norfolk City", 
+                   "Petersburg City", 
+                   "Portsmouth City",
+                   "Richmond City",
+                   "Roanoke City")
+
+enroll_sch <- read_csv("enroll_sch.csv")
 ```
 
-## 1 - Chronic Absenteeism by Division for All Students 
+## 1 - Chronic Absenteeism by Division for All Students
 
 ```{r all}
 state_avg_all <- state %>%
@@ -48,6 +64,46 @@ all %>%
         axis.text.y = element_text(size = 11),
         plot.title = element_text(face = "bold"),
         plot.title.position = "plot")
+```
+
+### 1.a - Comparing across VA
+
+```{r compare_sc}
+
+all_divs <- abs %>%
+  filter(grade == "All Students",
+         subgroup == "All Students",
+         is.na(sch_name),
+         !is.na(div_name),
+         percent_chronically_absent > 15) %>%
+  mutate(sc = if_else(div_name %in% sc_localities, "#1B9E77", "#2C5F8A"))
+
+all_divs %>%
+  mutate(div_name = fct_reorder(div_name, percent_chronically_absent)) %>%
+  slice_max(percent_chronically_absent, n = 20) %>%
+  ggplot(aes(x = percent_chronically_absent, y = div_name, fill = sc)) +
+  geom_col(width = 0.8) +
+  geom_vline(data = state_avg_all,
+             aes(xintercept = percent_chronically_absent),
+             linetype = "dashed", linewidth = 1, color = "#C76E00") +
+  geom_text(aes(label = paste0(round(percent_chronically_absent), "%")),
+            hjust = 1.2, size = 3.5, color = "white", fontface = "bold") +
+  annotate("text", x = 20, y = 0, label = paste0("State average: 13%"),
+           color = "#C76E00", fontface = "bold", size = 3.5, vjust = 1) +
+  #scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  scale_y_discrete(expand = expansion(add = c(1.5, 0.6))) + 
+  scale_fill_identity() +
+  labs(title = "Chronic Absenteeism Top 20 Divisions, 2025-2026",
+       subtitle = "Percent of students chronically absent, safer communities regions highlighted",
+       x = NULL, y = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot")
+
 ```
 
 ## 2 - Chronic Absenteeism by Division & Economic Disadvantage
@@ -170,7 +226,7 @@ disadv_plt %>%
 
 ```
 
-## 3 - Chronic Absenteeism by Division & Grade Levels 
+## 3 - Chronic Absenteeism by Division & Grade Levels
 
 ```{r grade, eval=FALSE}
 levels <- dat %>%
@@ -258,13 +314,143 @@ grade_plt %>%
 
 ```
 
+### 3.a - High Schools in VA
 
-## 4 - Chronic Absenteeism by Division & Race 
+```{r high_va}
 
- Notes: 
- 
- - suppression values make these results not precise 
- - this is mostly a representation of population proportions, not so much who is disproportionately impacted
+state_avg_high <- state %>% 
+  filter(subgroup == "All Students",
+         grade %in% c("9", "10", "11", "12")) %>%
+  group_by(school_year) %>%
+  summarise(avg_pct_ca = mean(percent_chronically_absent)) %>%
+  pull(avg_pct_ca)
+
+# enroll_high <- read_csv("enroll_hs.csv") %>%
+#   janitor::clean_names() %>%
+#   select(school_year, total_count)
+# 
+# state_avg_high <- state_avg_high %>%
+#   left_join(enroll_high) %>%
+#   mutate(state_hs_avg = (total_ca / total_count) * 100)
+
+high <- abs %>%
+  filter(subgroup == "All Students",
+         grade != "All Students",
+         !is.na(sch_name)) %>%
+    mutate(sch_level = case_when(
+        grade %in% c("KG", "1", "2", "3", "4", "5") ~ "Elementary (K-5)",
+        grade %in% c("6", "7", "8") ~ "Middle (6-8)",
+        grade %in% c("9", "10", "11", "12") ~ "High (9-12)",
+        grade == "All Students" ~ "All Students")) %>%
+  filter(sch_level == "High (9-12)") %>%
+  group_by(sch_name, div_name) %>%
+  summarize(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  ungroup() %>%
+  mutate(sc = if_else(div_name %in% sc_localities, "#1B9E77", "#2C5F8A"))
+
+high_plt <- high %>%
+  left_join(enroll_sch, by = c("sch_name" = "school_name", "div_name" = "division_name")) %>%
+  mutate(pct_ca = (n_ca / total_count) * 100) %>%
+  add_count(sch_name, name = "n_same_name") %>%
+  slice_max(pct_ca, n = 26, with_ties = FALSE) %>%
+  mutate(sch_label = if_else(n_same_name > 1,
+                             paste0(sch_name, " (", div_name, ")"),
+                             sch_name),
+         sch_label = fct_reorder(sch_label, pct_ca))
+  
+high_plt %>% 
+  ggplot(aes(x = pct_ca, y = sch_label, fill = sc)) +
+  geom_col(width = 0.8) +
+  geom_text(aes(label = paste0(round(pct_ca), "%")),
+            hjust = 1.2, size = 3.5, color = "white", fontface = "bold") +
+  geom_vline(aes(xintercept = 17.4),
+             linetype = "dashed", linewidth = 1, color = "#C76E00") +
+  annotate("text", x = 25, y = 0, label = paste0("State high school average: 17%"),
+           color = "#C76E00", fontface = "bold", size = 3.5, vjust = 1) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  scale_y_discrete(expand = expansion(add = c(1.5, 0.6))) +
+  scale_fill_identity() +
+  labs(title = "Chronic Absenteeism Top 20 High Schools, 2025-2026",
+       subtitle = "Percent of students chronically absent, safer communities regions highlighted",
+       x = NULL, y = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot")
+
+```
+
+### 3.b - Middle Schools in VA
+
+```{r middle}
+
+state_avg_mid <- state %>% 
+  filter(subgroup == "All Students",
+         grade %in% c("6", "7", "8")) %>%
+  group_by(school_year) %>%
+  summarise(avg_pct_ca = mean(percent_chronically_absent)) %>%
+  pull(avg_pct_ca)
+
+mid <- abs %>%
+  filter(subgroup == "All Students",
+         grade != "All Students",
+         !is.na(sch_name)) %>%
+    mutate(sch_level = case_when(
+        grade %in% c("KG", "1", "2", "3", "4", "5") ~ "Elementary (K-5)",
+        grade %in% c("6", "7", "8") ~ "Middle (6-8)",
+        grade %in% c("9", "10", "11", "12") ~ "High (9-12)",
+        grade == "All Students" ~ "All Students")) %>%
+  filter(sch_level == "Middle (6-8)") %>%
+  group_by(sch_name, div_name) %>%
+  summarize(n_ca = sum(number_of_chronically_absent_students, na.rm = T)) %>%
+  ungroup() %>%
+  mutate(sc = if_else(div_name %in% sc_localities, "#1B9E77", "#2C5F8A"))
+
+mid_plt <- mid %>%
+  left_join(enroll_sch, by = c("sch_name" = "school_name", "div_name" = "division_name")) %>%
+  mutate(pct_ca = (n_ca / total_count) * 100) %>%
+  add_count(sch_name, name = "n_same_name") %>%
+  slice_max(pct_ca, n = 20, with_ties = FALSE) %>%
+  mutate(sch_label = if_else(n_same_name > 1,
+                             paste0(sch_name, " (", div_name, ")"),
+                             sch_name),
+         sch_label = fct_reorder(sch_label, pct_ca))
+  
+mid_plt %>% 
+  ggplot(aes(x = pct_ca, y = sch_label, fill = sc)) +
+  geom_col(width = 0.8) +
+  geom_text(aes(label = paste0(round(pct_ca), "%")),
+            hjust = 1.2, size = 3.5, color = "white", fontface = "bold") +
+  geom_vline(aes(xintercept = 12.4),
+             linetype = "dashed", linewidth = 1, color = "#C76E00") +
+  annotate("text", x = 30, y = 0, label = paste0("State middle school average: 12%"),
+           color = "#C76E00", fontface = "bold", size = 3.5, vjust = 1) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  scale_y_discrete(expand = expansion(add = c(1.5, 0.6))) +
+  scale_fill_identity() +
+  labs(title = "Chronic Absenteeism Top 20 Middle Schools, 2025-2026",
+       subtitle = "Percent of students chronically absent, safer communities regions highlighted",
+       x = NULL, y = NULL,
+       caption = "Data source: Virginia Department of Education") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot")
+
+```
+
+
+## 4 - Chronic Absenteeism by Division & Race
+
+Notes:
+
+- suppression values make these results not precise
+- this is mostly a representation of population proportions, not so much who is disproportionately impacted
 
 ```{r race, eval=FALSE}
 
@@ -350,4 +536,4 @@ race_plt %>%
 
 ```
 
-## 5 - Climate 
+## 5 - Climate
