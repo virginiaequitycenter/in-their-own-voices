@@ -8,9 +8,10 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = FALSE, message = FALSE)
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
 
 library(tidyverse)
+library(waffle)
 
 dat <- read_csv("sc_data.csv")
 state <- read_csv("state.csv")
@@ -29,6 +30,51 @@ sc_localities <- c("Danville City",
 
 enroll_sch <- read_csv("enroll_sch.csv")
 ```
+
+Note: for the below analyses, the Safer Communities regions are:
+
+- Danville City
+
+- Hampton City
+
+- Hopewell City
+
+- Lynchburg City
+
+- Newport News City
+
+- Norfolk City
+
+- Petersburg City
+
+- Richmond City
+
+- Roanoke City
+
+```{r}
+
+n_schools_total <- enroll_sch %>%
+  add_count(school_name, name = "n_same_name") %>%
+  mutate(sch_label = if_else(n_same_name > 1,
+                             paste0(school_name, " (", division_name, ")"),
+                             school_name),
+         sc = if_else(division_name %in% sc_localities, "yes", "no"))
+
+total_enrolled <- read_csv("enroll_state.csv") %>%
+  janitor::clean_names() %>%
+  pull(total_count)
+
+sc_schools <- n_schools_total %>%
+  filter(division_name %in% sc_localities) 
+
+sc_enrolled <- sc_schools %>%
+  summarise(sc_enrolled = sum(total_count)) %>%
+  pull()
+
+```
+
+In the 2025-2026 school year, according to VDOE, there were `r scales::comma(total_enrolled)` students enrolled across `r scales::comma(nrow(n_schools_total))` public K-12 schools. Of these schools, `r nrow(sc_schools)` or `r round((nrow(sc_schools)/ nrow(n_schools_total) * 100))`% of all schools are located in Danville City, Hampton City, Hopewell City, Lynchburg City, Newport News City, Norfolk City, Petersburg City, Portsmouth City, Richmond City or Roanoke City. This means that approximately `r scales::comma(sc_enrolled)` or `r round((sc_enrolled / total_enrolled)*100)`% of Virginia's public school youth live in these areas.
+
 
 ## 1 - Chronic Absenteeism by Division
 
@@ -223,6 +269,66 @@ disadv_plt %>%
         plot.title = element_text(face = "bold"),
         plot.title.position = "plot",
         legend.position = "bottom")
+
+```
+
+### 2.a - Compare to state rates
+
+```{r disadv3}
+
+disadv_avg_sc <- dat %>%
+  filter(is.na(sch_name),
+         grade == "All Students",
+         subgroup %in% c("All Students", "Economically Disadvantaged")) %>%
+  group_by(subgroup) %>%
+  summarise(total = sum(number_of_chronically_absent_students)) # 80%
+
+disadv_avg_state <- state %>%
+  filter(grade == "All Students",
+         subgroup %in% c("All Students", "Economically Disadvantaged")) %>%
+  group_by(subgroup) %>%
+  summarise(total = sum(number_of_chronically_absent_students)) # 64%
+
+df <- data.frame(
+  metric = rep(c("SC Regions\n80%", "State Average\n63.5%"), each = 2),
+  grp    = rep(c("dark", "light"), times = 2),
+  n      = c(9, 2,
+             7, 4)
+)
+df$metric <- factor(df$metric, levels = unique(df$metric))
+df$grp    <- factor(df$grp, levels = c("dark", "light"))
+
+lbls <- c(dark = "Economically disadvantaged", light = "Not economically disadvantaged")
+
+ggplot(df, aes(label = grp, values = n, color = grp)) +
+  geom_pictogram(n_rows = 1, size = 12) +
+  scale_label_pictogram(name = NULL, values = c(dark = "child", light = "child"), labels = lbls) +
+  scale_color_manual(name = NULL, values = c(dark = "#08306B", light = "#9ECAE1"), labels = lbls) +
+  facet_wrap(~ metric, ncol = 1, strip.position = "left") +
+  #coord_equal() +
+  labs(title    = "Economically disadvantaged students are a larger share of\nchronic absenteeism in SC regions than statewide",
+       subtitle = "Share of chronically absent students, 2025-2026",
+       caption  = "Data source: Virginia Department of Education") +
+theme_void() +
+theme(legend.position = "top",
+      legend.location = "plot",
+      #legend.justification = "left",
+      legend.text = element_text(size = 12),
+      legend.margin = margin(t = 5, b = 10),
+      legend.box.spacing = unit(12, "pt"),
+      plot.title = element_text(face = "bold", size = 16),
+      plot.subtitle = element_text(margin = margin(t = 4, b = 12)),
+      plot.caption = element_text(color = "grey40", hjust = 1, margin = margin(t = 12)),
+      plot.title.position = "plot",
+      plot.caption.position = "plot",
+      strip.text = element_text(size = 14, face = "bold", hjust = 1, margin = margin(r = 10)),
+      aspect.ratio = 0.18,              # shape of each panel (height / width)
+      panel.spacing = unit(0.5, "lines"),  # smaller gap between rows
+      plot.margin = margin(10, 15, 10, 10)) +
+  guides(color = guide_legend(override.aes = list(size = 5)),
+       label = guide_legend(override.aes = list(size = 5)))
+
+
 
 ```
 
@@ -530,29 +636,3 @@ race_plt %>%
         plot.title.position = "plot",
         legend.position = "bottom")
 ```
-
-## 5 - Explore Safer Communities Proportionality
-
-```{r}
-
-n_schools_total <- enroll_sch %>%
-  add_count(school_name, name = "n_same_name") %>%
-  mutate(sch_label = if_else(n_same_name > 1,
-                             paste0(school_name, " (", division_name, ")"),
-                             school_name),
-         sc = if_else(division_name %in% sc_localities, "yes", "no"))
-
-total_enrolled <- read_csv("enroll_state.csv") %>%
-  janitor::clean_names() %>%
-  pull(total_count)
-
-sc_schools <- n_schools_total %>%
-  filter(division_name %in% sc_localities) 
-
-sc_enrolled <- sc_schools %>%
-  summarise(sc_enrolled = sum(total_count)) %>%
-  pull()
-
-```
-
-In the 2025-2026 school year, according to VDOE, there were `r scales::comma(total_enrolled)` students enrolled across `r scales::comma(nrow(n_schools_total))` public K-12 schools. Of these schools, `r nrow(sc_schools)` or `r round((nrow(sc_schools)/ nrow(n_schools_total) * 100))`% of all schools are located in Danville City, Hampton City, Hopewell City, Lynchburg City, Newport News City, Norfolk City, Petersburg City, Portsmouth City, Richmond City or Roanoke City. This means that approximately `r scales::comma(sc_enrolled)` or `r round((sc_enrolled / total_enrolled)*100)`% of Virginia's public school youth live in these areas. 
