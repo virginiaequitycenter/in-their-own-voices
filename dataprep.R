@@ -4,7 +4,7 @@
 
 # Setup ----
 library(here)
-library(httr)
+library(httr2)
 library(janitor)
 library(readxl)
 library(tidyverse)
@@ -116,3 +116,42 @@ enroll_sch <- read_csv("data/fall_membership_statistics_sch.csv") %>%
 
 write_csv(enroll_sch, "enroll_sch.csv")
 
+# School Quality Profiles ----
+# download data from https://schoolquality.virginia.gov/download-data
+
+library(httr2) # requires base pipe?
+
+get_quality <- function(level = c("divisions", "schools", "state")) {
+  level <- match.arg(level)
+  
+  body <- list(
+    level          = level,
+    `divisions[]`  = "any",
+    type           = "learningClimate",   # School Environment
+    `indicators[]` = "absenteeism",       # Chronic Absenteeism
+    year           = "current"            # "current" or "all"
+  )
+  if (level == "schools") body[["schools[]"]] <- "any"
+  
+  resp <- request("https://schoolquality.virginia.gov/download-data") |>
+    req_body_form(!!!body) |>
+    req_perform()
+  
+  # File has 3 preamble lines (title, date, blank) before the header
+  read_csv(resp_body_string(resp), skip = 3, na = "<", show_col_types = FALSE) |>
+    janitor::clean_names()
+}
+
+q_div <- get_quality("divisions") 
+q_sch <- get_quality("schools")
+q_state <- get_quality("state") 
+
+quality <- bind_rows(q_state, q_div, q_sch) %>%
+  filter(subgroup %in% c("All Students", "Female", "Male")) %>%
+  mutate(school_year = "2025-2026", 
+         level = tolower(level),
+         division = str_remove(division, " Public Schools$")) %>%
+  select(school_year, level, subgroup, division, school, 
+         n_ca = count_above_10, pct_ca = percent_above_10)
+
+write_csv(quality, "quality.csv")

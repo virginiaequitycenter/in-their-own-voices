@@ -636,3 +636,49 @@ race_plt %>%
         plot.title.position = "plot",
         legend.position = "bottom")
 ```
+
+### 4.a - Chronic Absenteeism by Sex
+
+```{r sex}
+
+quality_div <- read_csv("quality.csv") %>%
+  filter(level == "div",
+         division %in% sc_localities) %>%
+  mutate(subgroup = str_replace_all(str_to_lower(subgroup), " ", "_"))
+
+# Order divisions by the all_students count
+div_order <- quality_div |>
+  filter(subgroup == "all_students") |>
+  arrange(n_ca) |>
+  pull(division)
+
+sex_plt <- quality_div |>
+  filter(subgroup %in% c("female", "male")) |>
+  mutate(group    = recode(subgroup, female = "Female", male = "Male"),
+         division = factor(division, levels = div_order))
+
+ggplot(sex_plt, aes(x = n_ca, y = division, fill = group)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = paste0(round(pct_ca, 1), "%"),
+                color = group),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            fontface = "bold") +
+  scale_fill_manual(values  = c("Female" = "#B8860B", "Male" = "#5E3C99")) +
+  scale_color_manual(values = c("Female" = "white",   "Male" = "white"),
+                     guide = "none") +
+  scale_x_continuous(labels = scales::comma,
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Chronic absenteeism impacts boys and girls",
+       subtitle = "Number of each division's chronically absent students, 2025-2026",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia School Quality Profiles") +
+  theme_minimal() +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.major.x = element_line(color = "grey85", linewidth = 0.4),
+        axis.text.y = element_text(size = 11, color = "black"),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+```
+
