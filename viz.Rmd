@@ -549,12 +549,14 @@ mid_plt %>%
 
 ```
 
-## 4 - Chronic Absenteeism by Division & Race
+## 4 - Chronic Absenteeism by Division & Demographics
 
 Notes:
 
 - suppression values make these results not precise
 - this is mostly a representation of population proportions, not so much who is disproportionately impacted
+
+### 4.a - Race in SC localities
 
 ```{r race, eval=FALSE}
 
@@ -637,38 +639,82 @@ race_plt %>%
         legend.position = "bottom")
 ```
 
-### 4.a - Chronic Absenteeism by Sex
+### 4.b - Race: comparing SC to VA
+
+```{r race_va}
+
+sc_race_ca <- race_plt %>%
+  group_by(subgroup) %>%
+  summarize(n_ca = sum(n_ca, na.rm = T),
+            total_ca = sum(total_ca)) %>%
+  ungroup() %>%
+  mutate(pct_ca = (n_ca / total_ca) * 100,
+         level = "sc")
+
+va_race_ca <- state %>%
+  select(-div_num, -div_name, -sch_num, -sch_name) %>%
+  filter(grade == "All Students",
+         subgroup %in% c("American Indian", "Asian", "Black", "Hispanic", "Native Hawaiian",
+                         "White", "Multiple Races", "All Students")) %>%
+  mutate(n_ca = as.numeric(number_of_chronically_absent_students),
+         pct_ca = as.numeric(percent_chronically_absent),
+         level = "state",
+         total_ca = n_ca[subgroup == "All Students"]) %>%
+  select(subgroup, n_ca, total_ca, pct_ca, level) %>%
+  filter(subgroup != "All Students") %>%
+  mutate(pct_ca_calc = (n_ca / total_ca) * 100)
+
+race_ca <- bind_rows(sc_race_ca, va_race_ca)
+
+race_ca |>
+  mutate(level = recode(level, sc = "SC", state = "State"),
+         subgroup = fct_reorder(subgroup, pct_ca, .fun = sum, .desc = TRUE)) |>
+  ggplot(aes(x = pct_ca, y = level, fill = subgroup)) +
+  geom_col(width = 0.6, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = ifelse(pct_ca >= 4, paste0(round(pct_ca), "%"), "")),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            color = "white", fontface = "bold", size = 3.5) +
+  facet_wrap(~ level, ncol = 1, strip.position = "top") +
+  scale_x_continuous(labels = scales::label_percent(scale = 1),
+                     limits = c(0, 100),
+                     expand = expansion(mult = c(0, 0))) +
+  scale_fill_brewer(palette = "Set2") +   # swap for your own colors
+  labs(title = "Race and ethnicity of chronically absent students",
+       subtitle = "Share of chronically absent students in each group",
+       x = NULL, y = NULL, fill = NULL,
+       caption = "Data source: Virginia School Quality Profiles") +
+  theme_minimal() +
+  theme(axis.text.y = element_blank(),
+        panel.grid.major.y = element_blank(),
+        strip.text = element_text(face = "bold", hjust = 0, size = 12),
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+  
+
+```
+
+
+
+### 4.c - Sex
 
 ```{r sex}
 
-quality_div <- read_csv("quality.csv") %>%
+quality_div <- read_csv("quality.csv") 
+
+sex_plt <- quality_div %>%
   filter(level == "div",
-         division %in% sc_localities) %>%
-  mutate(subgroup = str_replace_all(str_to_lower(subgroup), " ", "_"))
+         division %in% sc_localities,
+         subgroup %in% c("Female", "Male")) %>%
+  mutate(subgroup = str_to_title(subgroup),
+         division = fct_reorder(division, n_ca, .fun = sum))
 
-# Order divisions by the all_students count
-div_order <- quality_div |>
-  filter(subgroup == "all_students") |>
-  arrange(n_ca) |>
-  pull(division)
-
-sex_plt <- quality_div |>
-  filter(subgroup %in% c("female", "male")) |>
-  mutate(group    = recode(subgroup, female = "Female", male = "Male"),
-         division = factor(division, levels = div_order))
-
-ggplot(sex_plt, aes(x = n_ca, y = division, fill = group)) +
+sex_plt %>%
+  ggplot(aes(x = n_ca, y = division, fill = subgroup)) +
   geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
-  geom_text(aes(label = paste0(round(pct_ca, 1), "%"),
-                color = group),
-            position = position_stack(vjust = 0.5, reverse = TRUE),
-            fontface = "bold") +
   scale_fill_manual(values  = c("Female" = "#B8860B", "Male" = "#5E3C99")) +
-  scale_color_manual(values = c("Female" = "white",   "Male" = "white"),
-                     guide = "none") +
-  scale_x_continuous(labels = scales::comma,
-                     expand = expansion(mult = c(0, 0.1))) +
-  labs(title = "Chronic absenteeism impacts boys and girls",
+  scale_x_continuous(labels = scales::comma) +
+  labs(title = "Chronic absenteeism affects boys and girls alike",
        subtitle = "Number of each division's chronically absent students, 2025-2026",
        x = NULL, y = NULL, fill = NULL,
        caption = "Data source: Virginia School Quality Profiles") +
