@@ -4,6 +4,7 @@
 
 # Setup ----
 library(here)
+library(httr)
 library(httr2)
 library(janitor)
 library(readxl)
@@ -49,7 +50,7 @@ if (!dir.exists(here("data/"))) {
 # 7. Copy the text after USER-AGENT and paste it into field below
 
 headers = c(
-  'user-agent' = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'
+  'user-agent' = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36'
 )
 
 custom_dl_func = function(file, dest) {
@@ -70,11 +71,10 @@ all_students <- raw %>%
 
 write_csv(all_students, "all_students.csv")
 
-# SC Localitities
+# SC Localities
 sc_localities <- c("Danville",
                    "Hampton",
                    "Hopewell",
-                   "Lynchburg",
                    "Newport News",
                    "Norfolk", 
                    "Petersburg", 
@@ -96,6 +96,44 @@ state <- raw %>%
   mutate(across(number_of_chronically_absent_students:percent_chronically_absent, ~ as.numeric(.x)))
 
 write_csv(state, "state.csv")
+
+## Over Time ----
+
+# Create vector of urls:
+urls_time <- c(
+  "https://www.doe.virginia.gov/home/showpublisheddocument/85486/639269630354670000",  # 25-26 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/85490/639269631391570000",  # 25-26 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/75918/639069119178700000",  # 24-25 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/75922/639069120061970000",  # 24-25 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/57626/638629401010830000",  # 23-24 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/57620/638629400079900000",  # 23-24 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/49153/638313157065100000",  # 22-23 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/49143/638302836677900000",  # 22-23 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20174/638043603867670000",  # 21-22 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20202/638043603992270000",  # 21-22 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/43132/638145694580670000",  # 20-21 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20200/638043603986470000",  # 20-21 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20170/638043603853630000",  # 19-20 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20198/638043603981770000",  # 19-20 - state
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20168/638043603847370000",  # 18-19 - div
+  "https://www.doe.virginia.gov/home/showpublisheddocument/20196/638043603977270000"   # 18-19 - state
+)
+
+# Create vector of destination file names:
+yrs <- paste(25:18, 26:19, sep = "-")
+labels <- paste0(rep(yrs, each = 2), "-", c("div", "state"))
+dest <- paste0("data/time/raw_", labels, ".xlsx")
+
+walk2(urls, dest, custom_dl_func)
+
+files_time <- list.files("data/time", pattern = ".xlsx", full.names = TRUE)
+raw_time <- map_dfr(files_time, ~read_excel(.x, col_types = "text")) 
+
+time <- raw_time %>%
+  clean_names() %>%
+  mutate(across(number_of_chronically_absent_students:percent_chronically_absent, ~ as.numeric(.x)))
+
+write_csv(time, "time.csv")
 
 # Enrollment ----
 
@@ -144,6 +182,8 @@ get_quality <- function(level = c("divisions", "schools", "state")) {
 
 q_div <- get_quality("divisions") 
 q_sch <- get_quality("schools")
+write_csv(q_sch, "q_sch.csv")
+
 q_state <- get_quality("state") 
 
 quality <- bind_rows(q_state, q_div, q_sch) %>%
