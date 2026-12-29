@@ -14,6 +14,7 @@ knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
 library(tidyverse)
 library(waffle)
 library(ggrepel)
+library(patchwork) 
 
 dat <- read_csv("sc_data.csv")
 state <- read_csv("state.csv")
@@ -484,17 +485,75 @@ high_plt %>%
 
 ```{r high_state}
 
+exclude_sc <- c("Hunter B. Andrews", "Discovery STEM Academy",
+             "Academy for Discovery at Lakewood", "K-8", "Ruffner",
+             "Southside STEM Academy at Campostella",
+             "Churchland Primary & Intermediate",
+             "Patrick Henry School Of Science And Arts")
+
 q_sch <- read_csv("q_sch.csv") %>%
   mutate(school_year = "2025-2026", 
          level = tolower(level),
          division = str_remove(division, " Public Schools$")) %>%
-  filter(subgroup == "All Students", 
+  filter(subgroup == "All Students",
          division %in% sc_localities,
          !str_detect(school, "Elementary|Middle"),
-         !str_detect(school, "Hunter B. Andrews|Discovery STEM Academy|Academy for Discovery at Lakewood|"))
+         !str_detect(school, paste(exclude_sc, collapse = "|")),
+         school != "Lake Taylor") %>%
+  mutate(est_total = count_below_10 + count_above_10)
 
-nas <- q_sch %>%
-  filter(!str_detect(school, "Elementary|Middle|High"))
+q_sum <- q_sch %>%
+  summarise(count_below_10 = sum(count_below_10),
+            count_above_10 = sum(count_above_10),
+            est_total = sum(est_total)) %>%
+  mutate(pct_ca = (count_above_10 / est_total) * 100,
+         group = "SC High Schools") %>%
+  select(pct_ca, group)
+
+exclude_state <- c("Cora Kelly School for Math Science and Technology", "Arlington Science Focus School",
+                   "Arlington Traditional", "Claremont Immersion", "Montessori Public School of Arlington",
+                   "St. Paul", "Chesterfield Virtual School", "Grayson Highlands", "Hunter B. Andrews", 
+                   "Hillsboro Charter Academy", "Discovery STEM Academy", "Academy for Discovery at Lakewood",
+                   "Ruffner School", "Southside STEM Academy at Campostella", "Hardin Reynolds Memorial School",
+                   "The Nokesville School", "Patrick Henry School Of Science And Arts", "Smyth County Virtual",
+                   "Old Donation School", "J.W. Adams Combined")
+
+q_state <- read_csv("q_sch.csv") %>%
+  mutate(school_year = "2025-2026", 
+         level = tolower(level),
+         division = str_remove(division, " Public Schools$")) %>%
+  filter(subgroup == "All Students",
+         !str_detect(school, "Elementary|Middle|K-8|Primary|Intermediate|Traditional"),
+         !str_detect(school, paste(exclude_state, collapse = "|")),
+         school != "Lake Taylor") %>%
+  mutate(est_total = count_below_10 + count_above_10) %>%
+  summarise(count_below_10 = sum(count_below_10),
+            count_above_10 = sum(count_above_10),
+            est_total = sum(est_total)) %>%
+  mutate(pct_ca = (count_above_10 / est_total) * 100,
+         group = "State High School Average") %>%
+  select(pct_ca, group)
+
+q_plt <- bind_rows(q_state, q_sum)
+
+q_plt %>%
+  mutate(group = factor(group, levels = c("State High School Average", "SC High Schools"))) %>%
+  ggplot(aes(x = pct_ca, y = group, fill = group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = paste0(round(pct_ca, 1), "%")),
+            hjust = -0.2, fontface = "bold", size = 4) +
+  scale_x_continuous(labels = scales::label_number(suffix = "%"),
+                     limits = c(0, NA),
+                     expand = expansion(mult = c(0, 0.12))) +
+  scale_y_discrete(limits = rev) +
+  labs(title = "Chronic absenteeism in SC high schools exceeds the state average",
+       subtitle = "Percent of students chronically absent",
+       caption = "Data source: Virginia School Quality Profiles",
+       x = NULL, y = NULL) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.y = element_blank(),
+        axis.text = element_text(face = "bold"))
 
 ```
 
@@ -554,6 +613,75 @@ mid_plt %>%
         axis.text.y = element_text(size = 11),
         plot.title = element_text(face = "bold"),
         plot.title.position = "plot")
+
+```
+
+### 3.d - Comparing SC middle schools to state
+
+```{r mid_state}
+
+# exclude_sc_mid <- c("Discovery STEM Academy", "Churchland Primary & Intermediate", 
+#                     "Patrick Henry School Of Science And Arts",
+#                     "Richmond Career Education and Employment Charter School")
+# 
+# m_sch <- read_csv("q_sch.csv") %>%
+#   mutate(school_year = "2025-2026", 
+#          level = tolower(level),
+#          division = str_remove(division, " Public Schools$")) %>%
+#   filter(subgroup == "All Students",
+#          division %in% sc_localities,
+#          !str_detect(school, "Elementary|High"),
+#          !str_detect(school, paste(exclude_sc_mid, collapse = "|"))) %>%
+#   mutate(est_total = count_below_10 + count_above_10)
+# 
+# m_sum <- m_sch %>%
+#   summarise(count_below_10 = sum(count_below_10),
+#             count_above_10 = sum(count_above_10),
+#             est_total = sum(est_total)) %>%
+#   mutate(pct_ca = (count_above_10 / est_total) * 100,
+#          group = "SC Middle Schools") %>%
+#   select(pct_ca, group)
+# 
+# exclude_state <- c()
+# 
+# q_state <- read_csv("q_sch.csv") %>%
+#   mutate(school_year = "2025-2026", 
+#          level = tolower(level),
+#          division = str_remove(division, " Public Schools$")) %>%
+#   filter(subgroup == "All Students",
+#          !str_detect(school, "Elementary|Middle|K-8|Primary|Intermediate|Traditional"),
+#          !str_detect(school, paste(exclude_state, collapse = "|")),
+#          school != "Lake Taylor") %>%
+#   mutate(est_total = count_below_10 + count_above_10) %>%
+#   summarise(count_below_10 = sum(count_below_10),
+#             count_above_10 = sum(count_above_10),
+#             est_total = sum(est_total)) %>%
+#   mutate(pct_ca = (count_above_10 / est_total) * 100,
+#          group = "State High School Average") %>%
+#   select(pct_ca, group)
+# 
+# q_plt <- bind_rows(q_state, q_sum)
+# 
+# q_plt %>%
+#   mutate(group = factor(group, levels = c("State High School Average", "SC High Schools"))) %>%
+#   ggplot(aes(x = pct_ca, y = group, fill = group)) +
+#   geom_col(width = 0.6, show.legend = FALSE) +
+#   geom_text(aes(label = paste0(round(pct_ca, 1), "%")),
+#             hjust = -0.2, fontface = "bold", size = 4) +
+#   scale_x_continuous(labels = scales::label_number(suffix = "%"),
+#                      limits = c(0, NA),
+#                      expand = expansion(mult = c(0, 0.12))) +
+#   scale_y_discrete(limits = rev) +
+#   labs(title = "Chronic absenteeism in SC high schools exceeds the state average",
+#        subtitle = "Percent of students chronically absent",
+#        caption = "Data source: Virginia School Quality Profiles",
+#        x = NULL, y = NULL) +
+#   theme_minimal() +
+#   theme(panel.grid.minor = element_blank(),
+#         panel.grid.major.y = element_blank(),
+#         axis.text = element_text(face = "bold"))
+
+
 
 ```
 
@@ -784,11 +912,9 @@ ggplot(plot_df, aes(year, percent_chronically_absent,
 
 ## 6 - School Climate Info
 
-### 6.1 - Safety in High Schools
+### 6.a - Safety in High Schools
 
 ```{r climate_high}
-
-library(patchwork) 
 
 df <- read_csv("voices_climate - Sheet1.csv")
 
@@ -839,14 +965,80 @@ p_safe <- scale_plot(plot_df, "safe", 1, 6,
 p_threat / p_safe +
   plot_annotation(
     title = "SC Localities report only marginally less safe high school environments",
-    subtitle = "School safety perceptions: SC Localities vs. State",
+    subtitle = "School safety perceptions: SC Localities vs. State, 2025",
     caption = paste0("Localities are weighted by number of students surveyed. ",
                      "Feeling safe excludes Richmond City.\nBeing threatened excludes Roanoke and Portsmouth Cities\n",
                      "Data source: Virginia Department of Criminal Justice Services"),
     theme = theme(plot.title = element_text(face = "bold", size = 14))
   )
 
+```
 
+### 6.b - Safety in Middle Schools
 
+```{r safe_middle, fig.height=6, fig.width=8}
+
+safe_mid <- read_csv("voices_climate - Sheet2.csv")
+
+sc_mid_avg <- safe_mid %>%
+  filter(div != "State") %>%
+  summarise(threat = weighted.mean(threat_1_4, n_students, na.rm = TRUE),
+            safe = weighted.mean(safe_1_6, n_students, na.rm = TRUE),
+            worry = weighted.mean(worry_1_4, n_students, na.rm = TRUE),
+            .groups = "drop") %>%
+  mutate(group = "SC Localities (weighted avg.)")
+
+state_mid <- safe_mid %>%
+  filter(div == "State") %>%
+  select(threat = threat_1_4, safe = safe_1_6, worry = worry_1_4) %>%
+  mutate(group = "State")
+
+mid_plt <- bind_rows(sc_mid_avg, state_mid) %>%
+  mutate(group = factor(group, levels = c("State", "SC Localities (weighted avg.)")))
+
+scale_plot <- function(data, var, lo, hi, tick_labels, title, subtitle) {
+  ggplot(data, aes(x = .data[[var]], y = group, color = group)) +
+    geom_point(size = 4, show.legend = FALSE) +
+    geom_text(aes(label = sprintf("%.2f", .data[[var]])),
+              hjust = -0.6, vjust = 0.5,
+              fontface = "bold", size = 3.5, show.legend = FALSE) +
+    scale_x_continuous(limits = c(lo, hi), breaks = lo:hi, labels = tick_labels,
+                       expand = expansion(mult = c(0.04, 0.1))) +
+    scale_y_discrete(expand = expansion(add = 0.5)) +
+    labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
+    theme_minimal() +
+    theme(panel.grid.minor = element_blank(),
+          panel.grid.major.y = element_blank(),
+          plot.title = element_text(face = "bold"),
+          axis.text = element_text(face = "bold"))
+}
+
+mid_threat <- scale_plot(mid_plt, "threat", 1, 4,
+                       c("1\nNever", "2", "3", "4\nMany times"),
+                       "Another student threatened to harm me",
+                       "Higher = more frequent threats")
+
+mid_safe <- scale_plot(mid_plt, "safe", 1, 6,
+                     c("1\nStrongly\ndisagree", "2", "3", "4", "5",
+                       "6\nStrongly\nagree"),
+                     "I feel safe at school",
+                     "Higher = more agreement that school is safe")
+
+mid_worry <- scale_plot(mid_plt, "worry", 1, 4,
+                        c("1\nNever", "2", "3", "4\nMany times"),
+                        "How often do you worry about violence at school?",
+                        "Higher = more worrying about violence")
+
+mid_threat / mid_safe / mid_worry +
+  #plot_layout(heights = c(1, 1.3, 1)) +
+  plot_annotation(
+    title = "SC Localities report slightly less safe middle school environments",
+    subtitle = "School safety perceptions: SC Localities vs. State, 2025",
+    caption = paste0("Localities are weighted by number of students surveyed.\n",
+                     "Petersburg results not available.\n",
+                     "Data source: Virginia Department of Criminal Justice Services"),
+    theme = theme(plot.title = element_text(face = "bold", size = 14))
+  )
 
 ```
+
