@@ -620,12 +620,12 @@ mid_plt %>%
 
 ```{r mid_state}
 
-# exclude_sc_mid <- c("Discovery STEM Academy", "Churchland Primary & Intermediate", 
+# exclude_sc_mid <- c("Discovery STEM Academy", "Churchland Primary & Intermediate",
 #                     "Patrick Henry School Of Science And Arts",
 #                     "Richmond Career Education and Employment Charter School")
 # 
 # m_sch <- read_csv("q_sch.csv") %>%
-#   mutate(school_year = "2025-2026", 
+#   mutate(school_year = "2025-2026",
 #          level = tolower(level),
 #          division = str_remove(division, " Public Schools$")) %>%
 #   filter(subgroup == "All Students",
@@ -641,45 +641,32 @@ mid_plt %>%
 #   mutate(pct_ca = (count_above_10 / est_total) * 100,
 #          group = "SC Middle Schools") %>%
 #   select(pct_ca, group)
-# 
-# exclude_state <- c()
-# 
-# q_state <- read_csv("q_sch.csv") %>%
-#   mutate(school_year = "2025-2026", 
-#          level = tolower(level),
-#          division = str_remove(division, " Public Schools$")) %>%
-#   filter(subgroup == "All Students",
-#          !str_detect(school, "Elementary|Middle|K-8|Primary|Intermediate|Traditional"),
-#          !str_detect(school, paste(exclude_state, collapse = "|")),
-#          school != "Lake Taylor") %>%
-#   mutate(est_total = count_below_10 + count_above_10) %>%
-#   summarise(count_below_10 = sum(count_below_10),
-#             count_above_10 = sum(count_above_10),
-#             est_total = sum(est_total)) %>%
-#   mutate(pct_ca = (count_above_10 / est_total) * 100,
-#          group = "State High School Average") %>%
-#   select(pct_ca, group)
-# 
-# q_plt <- bind_rows(q_state, q_sum)
-# 
-# q_plt %>%
-#   mutate(group = factor(group, levels = c("State High School Average", "SC High Schools"))) %>%
-#   ggplot(aes(x = pct_ca, y = group, fill = group)) +
-#   geom_col(width = 0.6, show.legend = FALSE) +
-#   geom_text(aes(label = paste0(round(pct_ca, 1), "%")),
-#             hjust = -0.2, fontface = "bold", size = 4) +
-#   scale_x_continuous(labels = scales::label_number(suffix = "%"),
-#                      limits = c(0, NA),
-#                      expand = expansion(mult = c(0, 0.12))) +
-#   scale_y_discrete(limits = rev) +
-#   labs(title = "Chronic absenteeism in SC high schools exceeds the state average",
-#        subtitle = "Percent of students chronically absent",
-#        caption = "Data source: Virginia School Quality Profiles",
-#        x = NULL, y = NULL) +
-#   theme_minimal() +
-#   theme(panel.grid.minor = element_blank(),
-#         panel.grid.major.y = element_blank(),
-#         axis.text = element_text(face = "bold"))
+
+q_plt <- tibble(
+  group  = c("State Average", "SC Middle Schools Average"),
+  pct_ca = c(12, 17)
+)
+
+q_plt %>%
+  mutate(group = factor(group, levels = c("State Average", "SC Middle Schools Average"))) %>%
+  ggplot(aes(x = pct_ca, y = group, fill = group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = paste0(round(pct_ca, 1), "%")),
+            hjust = -0.2, fontface = "bold", size = 4) +
+  scale_x_continuous(labels = scales::label_number(suffix = "%"),
+                     limits = c(0, NA),
+                     expand = expansion(mult = c(0, 0.12))) +
+  scale_y_discrete(limits = rev) +
+  labs(title = "Chronic absenteeism in SC middle schools exceeds the state average",
+       subtitle = "Percent of students chronically absent",
+       caption = "Data source: Virginia Department of Education",
+       x = NULL, y = NULL) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.y = element_blank(),
+        axis.text = element_text(face = "bold"))
+
+
 
 
 
